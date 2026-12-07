@@ -2926,6 +2926,39 @@ function lgmCollectStructAnchors(item, outH, outV) {
   }
 }
 
+// 收集 y 方向极值锚点（斜线图形的顶点/谷点），用于尺寸标注补横向贯穿线与左右刻度
+function lgmCollectPeakAnchors(item, out) {
+  if (!item) return;
+  var tn = item.typename;
+  if (tn === 'GroupItem') {
+    for (var gi = 0; gi < item.pageItems.length; gi++) lgmCollectPeakAnchors(item.pageItems[gi], out);
+    return;
+  }
+  if (tn === 'CompoundPathItem') {
+    for (var ci = 0; ci < item.pathItems.length; ci++) lgmCollectPeakAnchors(item.pathItems[ci], out);
+    return;
+  }
+  if (tn !== 'PathItem') return;
+  var pts = item.pathPoints;
+  if (!pts || pts.length < 3) return;
+  var isClosed = false;
+  try { isClosed = item.closed; } catch (eCl) {}
+  var n = pts.length;
+  var eps = 1e-6;
+  for (var pi = 0; pi < n; pi++) {
+    if (!isClosed && (pi === 0 || pi === n - 1)) continue;
+    var prevA = pts[(pi - 1 + n) % n].anchor;
+    var curA = pts[pi].anchor;
+    var nextA = pts[(pi + 1) % n].anchor;
+    var d1 = curA[1] - prevA[1], d2 = curA[1] - nextA[1];
+    if (Math.abs(d1) < eps || Math.abs(d2) < eps) continue;
+    if ((d1 > 0 && d2 > 0) || (d1 < 0 && d2 < 0)) {
+      if (Math.abs(prevA[1] - nextA[1]) > eps || Math.abs(prevA[0] - nextA[0]) > eps) {
+        out.push([curA[0], curA[1]]);
+      }
+    }
+  }
+}
 function lgmCoordMatches(list, v, tol) {
   for (var mi = 0; mi < list.length; mi++) {
     if (Math.abs(list[mi] - v) <= tol) return true;
@@ -3557,7 +3590,11 @@ function lgmCollectSegs(item, out) {
       if (r0) hA = Math.sqrt(Math.pow(r0[0] - p0[0], 2) + Math.pow(r0[1] - p0[1], 2));
       if (l1) hB = Math.sqrt(Math.pow(l1[0] - p1[0], 2) + Math.pow(l1[1] - p1[1], 2));
       var isCurve = (hA > segLen * 0.02 || hB > segLen * 0.02) ? 1 : 0;
-      out.push([[p0[0], p0[1]], [p1[0], p1[1]], segLen, isCurve, gid]);
+      // 控制柄到弦的垂直偏离占比：接近 0 说明几何上是直边（Illustrator 常把直线存成共线手柄的曲线）
+      var devMax = 0, uxS = dx / segLen, uyS = dy / segLen;
+      if (r0) { var d0 = Math.abs((r0[0] - p0[0]) * uyS - (r0[1] - p0[1]) * uxS); if (d0 > devMax) devMax = d0; }
+      if (l1) { var d1 = Math.abs((l1[0] - p1[0]) * uyS - (l1[1] - p1[1]) * uxS); if (d1 > devMax) devMax = d1; }
+      out.push([[p0[0], p0[1]], [p1[0], p1[1]], segLen, isCurve, gid, devMax / segLen]);
       // 记录轮廓采样点：线段两端 + 曲线细分点
       lgmContourPts.push([p0[0], p0[1]]);
       lgmContourPts.push([p1[0], p1[1]]);
@@ -3644,7 +3681,8 @@ function lgmContourTouchEnds(rect, minSide) {
   var tolWin = Math.max(3, minSide * 0.30);
   var tolPeakGap = Math.max(0.5, minSide * 0.03);
   // dir = +1 表示坐标值越大越贴近该边（上、右边），-1 表示越小越贴近（下、左边）
-  function pickAlong(axis, ext, dir) {
+  var peakState = { L: false, R: false, T: false, B: false };
+  function pickAlong(axis, ext, dir, key) {
     var arr = [];
     var j;
     for (j = 0; j < n; j++) {
@@ -3666,6 +3704,7 @@ function lgmContourTouchEnds(rect, minSide) {
       if (ci - lMin >= tolProm && ci - rMin >= tolProm) peaks.push(ai);
     }
     if (!peaks.length) {
+      peakState[key] = false;
       // 整边平直或极值处无局部峰：退化为带内接触点跨度中点（跨度超短边30%视为与边重合，不出刻度）
       var s0 = 1e12, s1 = -1e12;
       for (i = 0; i < arr.length; i++) {
@@ -3677,6 +3716,7 @@ function lgmContourTouchEnds(rect, minSide) {
       if (s0 <= s1 && s1 - s0 <= minSide * 0.30) return [(s0 + s1) / 2];
       return [];
     }
+    peakState[key] = true;
     peaks.sort(function (u, v) { return u - v; });
     var clu = [], cur = [peaks[0]];
     for (i = 1; i < peaks.length; i++) {
@@ -3688,18 +3728,19 @@ function lgmContourTouchEnds(rect, minSide) {
     for (i = 0; i < clu.length; i++) res.push((clu[i][0] + clu[i][clu[i].length - 1]) / 2);
     return res;
   }
-  var aL = pickAlong(0, exL, -1), aR = pickAlong(0, exR, 1), aT = pickAlong(1, exT, 1), aB = pickAlong(1, exB, -1);
+  var aL = pickAlong(0, exL, -1, 'L'), aR = pickAlong(0, exR, 1, 'R'), aT = pickAlong(1, exT, 1, 'T'), aB = pickAlong(1, exB, -1, 'B');
   var iL, iR, iT, iB;
-  if (Math.abs(exL - left) <= tolTouch && !lgmEdgeCoincide[0]) {
+  // 边与图形本体重合时只压制"退化中点"，轮廓上的真实局部峰必须保留刻度，否则上下/左右焦点会全部丢刻度
+  if (Math.abs(exL - left) <= tolTouch && (!lgmEdgeCoincide[0] || peakState.L)) {
     for (iL = 0; iL < aL.length; iL++) ends.push([left, aL[iL], true, true]);
   }
-  if (Math.abs(exR - right) <= tolTouch && !lgmEdgeCoincide[2]) {
+  if (Math.abs(exR - right) <= tolTouch && (!lgmEdgeCoincide[2] || peakState.R)) {
     for (iR = 0; iR < aR.length; iR++) ends.push([right, aR[iR], true, true]);
   }
-  if (Math.abs(exT - top) <= tolTouch && !lgmEdgeCoincide[1]) {
+  if (Math.abs(exT - top) <= tolTouch && (!lgmEdgeCoincide[1] || peakState.T)) {
     for (iT = 0; iT < aT.length; iT++) ends.push([aT[iT], top, true, true]);
   }
-  if (Math.abs(exB - bottom) <= tolTouch && !lgmEdgeCoincide[3]) {
+  if (Math.abs(exB - bottom) <= tolTouch && (!lgmEdgeCoincide[3] || peakState.B)) {
     for (iB = 0; iB < aB.length; iB++) ends.push([aB[iB], bottom, true, true]);
   }
   lgmDimLog('contour touch: pts=' + n + ' band=' + tolBand.toFixed(2) + ' prom=' + tolProm.toFixed(2) +
@@ -3729,18 +3770,23 @@ function lgmDrawDimDiagonals(layer, lines, rect, sel) {
   var tolSide = Math.max(1.5, minSide * 0.03);
   lgmEdgeCoincide = lgmDetectEdgeCoincide(segs, left, top, right, bottom, tolSide);
   // 整体预判：图形若没有任何真正的直线斜段（例如纯曲线的 Nike 图形），不画任何斜线，只保留外框/刻度/曲率圆
-  var straightSlant = 0;
+  var straightSlant = 0, slantAny = 0;
+  var segDump = [];
   for (var q = 0; q < segs.length; q++) {
-    if (segs[q][3] === 1) continue;
     var qL = segs[q][2];
-    if (qL < minSide * 0.02) continue;
     var qax = Math.abs((segs[q][1][0] - segs[q][0][0]) / qL);
     var qay = Math.abs((segs[q][1][1] - segs[q][0][1]) / qL);
-    // 真斜段：与水平、垂直的夹角都需超过约25度，排除近似水平/垂直的图形轮廓段（如 Nike swoosh 的长直边）
-    if (qax >= 0.42 && qay >= 0.42) straightSlant++;
+    segDump.push('(' + qL.toFixed(1) + '|c' + segs[q][3] + '|d' + segs[q][5].toFixed(3) + '|' + qax.toFixed(2) + '/' + qay.toFixed(2) + ')');
+    // 真斜段：直线边（或手柄共线的直线型曲线），与水平、垂直夹角都超过约25度
+    if (!(segs[q][3] === 1 && !(segs[q][5] <= 0.03))) {
+      if (qL >= minSide * 0.02 && qax >= 0.42 && qay >= 0.42) straightSlant++;
+    }
+    // 容错斜段：带弧度的斜向结构也计入，避免把曲率大的真实斜边判成"无斜线"而整图跳过绘制
+    if (qL >= minSide * 0.08 && qax >= 0.28 && qay >= 0.28) slantAny++;
   }
-  var noDiagDraw = (straightSlant === 0);
-  lgmDimLog('diag gate: thr=0.42 straightSlant=' + straightSlant + (noDiagDraw ? ' -> skip drawing, ticks = contour touches only' : ''));
+  var noDiagDraw = (straightSlant === 0 && slantAny === 0);
+  lgmDimLog('segs dump: ' + segDump.join(' '));
+  lgmDimLog('diag gate: thr=0.42 straightSlant=' + straightSlant + ' slantAny=' + slantAny + (noDiagDraw ? ' -> skip drawing, ticks = contour touches only' : ''));
   // 无真斜线：不画斜线，刻度只取图形轮廓与外框的真实相切点，延长线假交点一律丢弃
   if (noDiagDraw) {
     ends = lgmContourTouchEnds(rect, minSide);
@@ -3749,8 +3795,8 @@ function lgmDrawDimDiagonals(layer, lines, rect, sel) {
   var drawn = [];
   for (var s = 0; s < segs.length; s++) {
     var p0 = segs[s][0], p1 = segs[s][1], L = segs[s][2];
-    var curve = segs[s][3] === 1;
-    if (curve && L < minSide * 0.15) continue; // 曲线只取较长弦，避免圆角碎线
+    var curve = !(segs[s][3] === 0 || segs[s][5] <= 0.03); // 直线型曲线按直线处理
+    if (curve && L < minSide * 0.18) continue; // 曲线只取较长弦，避免圆角碎线
     if (!curve && L < minSide * 0.02) continue;
     var dx = p1[0] - p0[0], dy = p1[1] - p0[1];
     var ux = dx / L, uy = dy / L;
@@ -3874,6 +3920,29 @@ function drawDimensions(layer, existingLines) {
       }
     }
   }
+  // 3c) 结构高度：水平结构锚点 + 斜线图形尖角，补横向贯穿线 + 左右尺寸链刻度（不依赖网格开关）
+  var dimHLineYs = [];
+  try {
+    var structPts = [], peakPts = [];
+    for (var pk0 = 0; pk0 < sel.length; pk0++) {
+      lgmCollectStructAnchors(sel[pk0], structPts, []);
+      lgmCollectPeakAnchors(sel[pk0], peakPts);
+    }
+    var pkY = [];
+    for (var pk1 = 0; pk1 < structPts.length; pk1++) pkY.push(structPts[pk1][1]);
+    for (var pk3 = 0; pk3 < peakPts.length; pk3++) pkY.push(peakPts[pk3][1]);
+    pkY = lgmUniqCoord(pkY, tol);
+    for (var pk2 = 0; pk2 < pkY.length; pk2++) {
+      var pyv = pkY[pk2];
+      if (pyv > bottom + tol && pyv < top - tol) {
+        dimHLineYs.push(pyv);
+        leftYs.push(pyv);
+        rightYs.push(pyv);
+      }
+    }
+    dimHLineYs = lgmMergeNear(lgmUniqCoord(dimHLineYs, tol), Math.max(tol * 1.5, shortSide * 0.02));
+  } catch (ePk) {}
+  lgmDimLog('struct hlines: n=' + dimHLineYs.length + ' [' + dimHLineYs.join(',') + ']');
   var horizontalTickTolerance = Math.max(0.001, shortSide * 0.000001);
   for (var dt = 0; dt < diagEnds.length; dt++) {
     var endpoint = diagEnds[dt];
@@ -3888,8 +3957,8 @@ function drawDimensions(layer, existingLines) {
   var sizePt = lgmToPt(shortSide * 0.030);
   // 同点去重 + 过近刻度合并（间距小于短边 2% 视为同一刻度端点，只留一根）
   var minGap = Math.max(tol * 1.5, shortSide * 0.02);
-  var uxTop = lgmUniqCoord(topXs, horizontalTickTolerance);
-  var uxBot = lgmUniqCoord(botXs, horizontalTickTolerance);
+  var uxTop = lgmMergeNear(lgmUniqCoord(topXs, horizontalTickTolerance), minGap);
+  var uxBot = lgmMergeNear(lgmUniqCoord(botXs, horizontalTickTolerance), minGap);
   var uyLeft = lgmMergeNear(lgmUniqCoord(leftYs, tol), minGap);
   var uyRight = lgmMergeNear(lgmUniqCoord(rightYs, tol), minGap);
   lgmDimLog('ticks: L=' + left.toFixed(2) + ' R=' + right.toFixed(2) + ' T=' + top.toFixed(2) + ' B=' + bottom.toFixed(2));
@@ -3903,6 +3972,11 @@ function drawDimensions(layer, existingLines) {
   var showDimText = true;
   lgmDimLog('dim: bbox=' + w.toFixed(2) + 'x' + h.toFixed(2) + ' topTicks=' + uxTop.length + ' botTicks=' + uxBot.length + ' leftTicks=' + uyLeft.length + ' rightTicks=' + uyRight.length + ' diagEnds=' + diagEnds.length + ' topX=' + uxTop.join(','));
   if (!(sizePt > 0.5)) sizePt = 0.5; // 字号下限，避免小图形触发 Illustrator 最小字号报错
+
+  // 3d) 按尖角高度画横向贯穿线（图形左边界到右边界）
+  for (var hl = 0; hl < dimHLineYs.length; hl++) {
+    lgmDimPath(layer, left, dimHLineYs[hl], right, dimHLineYs[hl]);
+  }
 
   // 4) 顶部水平尺寸链
   var yTop = top + off;
