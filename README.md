@@ -54,7 +54,7 @@
 
 - 原始脚本作者：**Studio Gibbous**（<https://www.studiogibbous.com>），原版许可：**Creative Commons (CC) License**。
 - 本仓库版本在其基础上进行中文界面与交互功能改造，延续原作许可协议发布；二次分发请保留原作者署名与许可说明。
-- 改造与维护：[ivanwang520](https://github.com/ivanwang520) ｜ B 站：<https://space.bilibili.com/519177403>
+- 改造与维护：[BusyTom](https://github.com/BusyTom) ｜ B 站：<https://space.bilibili.com/519177403>
 
 ## 反馈
 
