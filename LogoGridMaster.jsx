@@ -1916,12 +1916,6 @@ function showSettingsDialog(current, defaults) {
 // - Grid Lines are generated as Solid, Black, 1px lines, on a separate layer named Guidelines.
 // - Grid lines do not extend beyond the edges of the artboard.
 //
-/////////////////////////////////////////////////////////////////
-//
-// JS Code originally developed by Studio Gibbous www.studiogibbous.com
-// Released under Creative Commons (CC) License
-//
-/////////////////////////////////////////////////////////////////
 
 // =================================================================
 // SECTION 1: UTILITY FUNCTIONS
