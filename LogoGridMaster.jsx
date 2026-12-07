@@ -5216,13 +5216,21 @@ function processSelectedItems() {
     lgmGroupGeneratedLayer(dimensionsLayer, 'Dimensions');
   }
 
-  // 勾选曲率圆时只绘制曲率圆，不生成锚点标记；网格已按勾选状态先行输出
+  // 勾选曲率圆时绘制曲率圆；「显示锚点」为独立开关，不再被曲率圆分支提前拦截
   if (CONFIG.curveCircle) {
     // 不再删除历史曲率圆图层：不同 logo / 多次生成的曲率圆需要能同时显示
     LGMLOG_OLDLAYERS = 0;
     var curvatureLayer = lgmCreateCurvatureLayer();
     drawCurvatureCircles(curvatureLayer);
     lgmGroupGeneratedLayer(curvatureLayer, 'Curvature Circles');
+    // 曲率圆模式下若勾选「显示锚点」，同样生成独立的 Points 图层
+    if (CONFIG.showSquares) {
+      var curvePointsLayer = createNewLayer('Points');
+      if (curvePointsLayer) {
+        addSquaresAtAnchorPoints(curvePointsLayer, existingLines, guidelinesLayer);
+        lgmGroupGeneratedLayer(curvePointsLayer, 'Anchor Points');
+      }
+    }
     if (guidelinesLayer) lgmGroupGeneratedLayer(guidelinesLayer, 'Grid');
     return;
   }
