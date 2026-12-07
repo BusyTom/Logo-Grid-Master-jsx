@@ -20,7 +20,7 @@
 
 ## 安装
 
-1. 下载 `LogoGridMaster.jsx`。
+1. 下载 `Logo Grid Master 1.0.jsx`。
 2. 放入 Illustrator 脚本目录：
    - Windows（中文版）：`C:\Program Files\Adobe\Adobe Illustrator <版本>\Presets\zh_CN\脚本\`
    - Windows（英文版）：`C:\Program Files\Adobe\Adobe Illustrator <版本>\Presets\en_US\Scripts\`
