@@ -50,11 +50,9 @@
 | v1.1 | 2024-11-14 | 增加锚点方块标记（15×15px，白色填充、1px 黑色描边） |
 | v1.0 | 2024-11-09 | 首个版本：基于所选作品生成水平/垂直/角度网格线 |
 
-## 许可与致谢
+## 作者
 
-- 原始脚本作者：**Studio Gibbous**（<https://www.studiogibbous.com>），原版许可：**Creative Commons (CC) License**。
-- 本仓库版本在其基础上进行中文界面与交互功能改造，延续原作许可协议发布；二次分发请保留原作者署名与许可说明。
-- 改造与维护：[BusyTom](https://github.com/BusyTom) ｜ B 站：<https://space.bilibili.com/519177403>
+- 维护：[BusyTom](https://github.com/BusyTom) ｜ B 站：<https://space.bilibili.com/519177403>
 
 ## 反馈
 
