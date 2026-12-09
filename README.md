@@ -1,4 +1,5 @@
-<p align="center"><img src="lgm-logo-hd.png" width="306" height="120" alt="Logo Grid Master"><img src="lgm-spacer-50.png" width="1" height="50" alt=""></p>
+<p align="center"><img src="lgm-logo-hd.png" width="306" height="120" alt="Logo Grid Master"></p>
+<br><br><br>
 
 # Logo Grid Master
 
