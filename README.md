@@ -1,3 +1,5 @@
+<p align="center"><img src="lgm-logo.png" width="102" height="40" alt="Logo Grid Master"><img src="lgm-spacer-50.png" width="1" height="50" alt=""></p>
+
 # Logo Grid Master
 
 面向 Adobe Illustrator 的 Logo 网格线生成脚本（ScriptUI 面板版）。基于所选 Logo / 图形自动生成水平、垂直、角度与弧形辅助网格线，用于 Logo 制图规范、比例校验与交付前的几何还原。
